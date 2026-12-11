@@ -52,6 +52,8 @@ def run_multi_start_nn(d: np.ndarray) -> tuple[dict[str, float], list[int]]:
     tour_best: list[int] = []
     best_length = float("inf")
     best_start = -1
+    worst_length = float("-inf")
+    worst_start = -1
 
     start_time = time.perf_counter()
     for start_city in range(1, n + 1):
@@ -62,6 +64,9 @@ def run_multi_start_nn(d: np.ndarray) -> tuple[dict[str, float], list[int]]:
             best_length = length
             tour_best = tour
             best_start = start_city
+        if length > worst_length:
+            worst_length = length
+            worst_start = start_city
     elapsed = time.perf_counter() - start_time
 
     run_stats: dict[str, float] = {
@@ -70,12 +75,15 @@ def run_multi_start_nn(d: np.ndarray) -> tuple[dict[str, float], list[int]]:
         "max": float(np.max(lengths)),
         "time_s": elapsed,
         "best_start": float(best_start),
+        "worst_start": float(worst_start),
     }
     return run_stats, tour_best
 
 
 if __name__ == "__main__":
-    file_29 = "Przykład_TSP_29.xlsx"
+    data_dir = Path(__file__).resolve().parent
+
+    file_29 = data_dir / "Przykład_TSP_29.xlsx"
     d_29 = load_distance_matrix(file_29)
     tour_29 = nearest_neighbor(d_29, start=1)
     length_29 = tour_length(tour_29, d_29)
@@ -83,14 +91,21 @@ if __name__ == "__main__":
     print("Length:", length_29)
     print("Tour:", tour_29)
 
-    for instance_size in (48, 76, 127):
-        instance_file = f"Dane_TSP_{instance_size}.xlsx"
+    for instance_size in (29, 48, 76, 127):
+        if instance_size == 29:
+            instance_file = file_29
+        else:
+            instance_file = data_dir / f"Dane_TSP_{instance_size}.xlsx"
 
         d_mat = load_distance_matrix(instance_file)
+        n = d_mat.shape[0]
+        nn_start_1 = nearest_neighbor(d_mat, start=1)
         stats, best_tour = run_multi_start_nn(d_mat)
         print(f"\nInstance {instance_size}:")
+        print(f"Tour 1..n:   {tour_length(list(range(1, n + 1)), d_mat):.4f}")
+        print(f"NN start=1:  {tour_length(nn_start_1, d_mat):.4f}")
         print(f"Min length:  {stats['min']:.4f} (start={int(stats['best_start'])})")
         print(f"Mean length: {stats['mean']:.4f}")
-        print(f"Max length:  {stats['max']:.4f}")
+        print(f"Max length:  {stats['max']:.4f} (start={int(stats['worst_start'])})")
         print(f"Time [s]:    {stats['time_s']:.6f}")
         print(f"Best tour:   {best_tour}")
