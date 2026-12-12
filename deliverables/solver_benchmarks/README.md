@@ -1,0 +1,2 @@
+Arkusze z wielokrotnymi obliczeniami referencyjnymi wykonanymi w Solverze Excela dla wszystkich 3 instancji TSP oraz 3
+instancji PFSP (wartości minimalne, średnie i czasy działania). Odpowiedzialny: Paweł.   

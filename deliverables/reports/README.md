@@ -1,0 +1,2 @@
+Gotowe sprawozdania z obu części projektu (skład grupy, opis usprawnień w tym autorskiego, zestawienia wyników
+min/średnich i czasów, wykresy, wnioski z porównania z Solverem). Odpowiedzialni: Sylwek i Paweł.   
