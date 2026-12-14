@@ -1,4 +1,4 @@
-import json
+import math
 import random
 import time
 from collections.abc import Callable
@@ -30,14 +30,25 @@ def random_permutation(n: int, seed: int) -> list[int]:
     return perm
 
 
+def format_parameters(parameters: dict[str, Any]) -> str:
+    return ", ".join(f"{key}={value}" for key, value in parameters.items())
+
+
 def run_single_experiment(
     algorithm_name: str,
-    algorith_fn: Callable[[dict[str, Any], int], tuple[list[int], float]],
+    prepare_fn: Callable[[dict[str, Any]], dict[str, Any]],
+    algorithm_fn: Callable[[dict[str, Any], int], tuple[list[int], float]],
+    evaluate_fn: Callable[[list[int]], float],
     parameters: dict[str, Any],
     n: int,
     runs: int,
     base_seed: int,
-) -> tuple[dict[str, Any], list[int]]:
+) -> tuple[dict[str, Any], float, list[int]]:
+    if runs <= 0:
+        raise ValueError("runs must be positive")
+
+    resolved_parameters = prepare_fn(parameters)
+
     costs: list[float] = []
     times: list[float] = []
     best_perm: list[int] = []
@@ -46,11 +57,17 @@ def run_single_experiment(
     for run_idx in range(runs):
         seed = base_seed + run_idx
         start_time = time.perf_counter()
-        perm, cost = algorith_fn(parameters, seed)
+        perm, cost = algorithm_fn(resolved_parameters, seed)
         elapsed = time.perf_counter() - start_time
 
         if not is_valid_permutation(perm, n):
             raise ValueError(f"Invalid permutation returned by {algorithm_name}")
+
+        expected_cost = evaluate_fn(perm)
+        if not math.isclose(cost, expected_cost, rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError(
+                f"Cost mismatch in {algorithm_name}: returned {cost}, expected {expected_cost}"
+            )
 
         costs.append(cost)
         times.append(elapsed)
@@ -60,23 +77,25 @@ def run_single_experiment(
 
     summary: dict[str, Any] = {
         "algorithm": algorithm_name,
-        "params": json.dumps(parameters),
+        "parameters": format_parameters(parameters),
         "runs": runs,
         "base_seed": base_seed,
-        "min": float(np.min(costs)),
-        "mean": float(np.mean(costs)),
-        "max": float(np.max(costs)),
-        "std": float(np.std(costs)),
-        "mean_time_s": float(np.mean(times)),
+        "min": round(float(np.min(costs)), 4),
+        "mean": round(float(np.mean(costs)), 4),
+        "max": round(float(np.max(costs)), 4),
+        "std": round(float(np.std(costs)), 4),
+        "mean_time_s": round(float(np.mean(times)), 6),
     }
-    return summary, to_one_based(best_perm)
+    return summary, best_cost, to_one_based(best_perm)
 
 
 def run_experiment_set(
     instance_name: str,
     n: int,
+    evaluate_fn: Callable[[list[int]], float],
     config_path: str | Path,
     registry: dict[str, Callable[[dict[str, Any], int], tuple[list[int], float]]],
+    preparers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]],
     csv_output_path: str | Path,
     best_output_path: str | Path,
 ) -> pd.DataFrame:
@@ -85,47 +104,60 @@ def run_experiment_set(
     default_runs = int(config["default_runs"])
     experiments = config["experiments"]
 
+    if not experiments:
+        raise ValueError("Experiments list in config cannot be empty")
+
     rows: list[dict[str, Any]] = []
-    best_per_algo: dict[str, dict[str, Any]] = {}
+    best_per_algorithm: dict[str, dict[str, Any]] = {}
 
     for exp in experiments:
-        algo_name = exp["algorithm"]
-        params = exp.get("params", {})
-        runs = int(exp.get("runs", default_runs))
-        base_seed = int(exp.get("base_seed", global_seed))
+        algorithm_name = str(exp["algorithm"])
+        params = exp["params"]
+        if not isinstance(params, dict):
+            raise TypeError(f"params for '{algorithm_name}' must be a dictionary")
 
-        if algo_name not in registry:
-            raise KeyError(f"Algorithm '{algo_name}' is not registered")
+        runs = int(exp["runs"]) if "runs" in exp else default_runs
+        base_seed = int(exp["base_seed"]) if "base_seed" in exp else global_seed
 
-        summary, best_perm_1based = run_single_experiment(
-            algorithm_name=algo_name,
-            algorith_fn=registry[algo_name],
+        if algorithm_name not in registry or algorithm_name not in preparers:
+            raise KeyError(f"Algorithm '{algorithm_name}' is not registered")
+
+        summary, exact_best_cost, best_perm_1based = run_single_experiment(
+            algorithm_name=algorithm_name,
+            prepare_fn=preparers[algorithm_name],
+            algorithm_fn=registry[algorithm_name],
+            evaluate_fn=evaluate_fn,
             parameters=params,
             n=n,
             runs=runs,
             base_seed=base_seed,
         )
-        summary["instance"] = instance_name
-        rows.append(summary)
+        row: dict[str, Any] = {"instance": instance_name, **summary}
+        for param_key, param_val in params.items():
+            row[f"param_{param_key}"] = "" if param_val is None else param_val
+        rows.append(row)
 
-        current_min = float(summary["min"])
-        if algo_name not in best_per_algo or current_min < float(
-            best_per_algo[algo_name]["best_cost"]
+        if algorithm_name not in best_per_algorithm or exact_best_cost < float(
+            best_per_algorithm[algorithm_name]["best_cost"]
         ):
-            best_per_algo[algo_name] = {
-                "best_cost": current_min,
-                "params": params,
+            best_per_algorithm[algorithm_name] = {
+                "best_cost": exact_best_cost,
+                "parameters": format_parameters(params),
                 "permutation_1based": best_perm_1based,
             }
 
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows).fillna("")
     csv_path = Path(csv_output_path)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(csv_path, index=False)
+    df.to_csv(csv_path, index=False, sep=",", decimal=".", encoding="utf-8-sig")
 
+    best_columns: dict[str, Any] = {"position": list(range(1, n + 1))}
+    for algorithm_name, best_data in best_per_algorithm.items():
+        best_columns[algorithm_name] = best_data["permutation_1based"]
+
+    best_df = pd.DataFrame(best_columns)
     best_path = Path(best_output_path)
     best_path.parent.mkdir(parents=True, exist_ok=True)
-    with best_path.open("w", encoding="utf-8") as f:
-        json.dump(best_per_algo, f, indent=2)
+    best_df.to_csv(best_path, index=False, sep=",", decimal=".", encoding="utf-8-sig")
 
     return df

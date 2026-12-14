@@ -1,4 +1,4 @@
-base_seed: 42
+base_seed: 67
 default_runs: 5
 
 experiments:
@@ -6,10 +6,11 @@ experiments:
     runs: 1
     params:
       start: 0
+
   - algorithm: nn
-    runs: 1
+    runs: 5
     params:
-      start: 12
+      start: null
 
   - algorithm: ihc
     params:

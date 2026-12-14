@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def nearest_neighbor(d: np.ndarray, start: int = 0) -> list[int]:
+def nearest_neighbor(d: np.ndarray, start: int) -> list[int]:
     n = d.shape[0]
     if n == 0:
         return []

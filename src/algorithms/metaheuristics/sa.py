@@ -2,7 +2,36 @@ import math
 import random
 from collections.abc import Callable
 
+import numpy as np
+
 from src.operators.neighborhoods import random_neighbors
+
+
+def estimate_initial_temperature(
+    n: int,
+    evaluate_fn: Callable[[list[int]], float],
+    mode: str,
+    samples: int,
+    seed: int,
+) -> float:
+    if samples <= 0:
+        raise ValueError("Samples must be positive")
+
+    rng = random.Random(seed)
+    deltas: list[float] = []
+
+    for _ in range(samples):
+        base = list(range(n))
+        rng.shuffle(base)
+        candidate = random_neighbors(base, mode, rng)
+        diff = evaluate_fn(candidate) - evaluate_fn(base)
+        if diff > 0:
+            deltas.append(diff)
+
+    if not deltas:
+        raise RuntimeError("Failed to estimate T0: no positive deltas found")
+
+    return -float(np.mean(deltas)) / math.log(0.8)
 
 
 def simulated_annealing(
@@ -19,6 +48,9 @@ def simulated_annealing(
         raise ValueError("Invalid annealing schedule parameters")
     if l_steps <= 0:
         raise ValueError("l_steps must be positive")
+
+    if len(solution) < 2:
+        return solution.copy(), evaluate_fn(solution)
 
     rng = random.Random(seed)
     current = solution.copy()

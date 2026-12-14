@@ -2,107 +2,142 @@ import random
 from collections.abc import Iterator
 
 
-def iter_moves(
-    solution: list[int], mode: str
-) -> Iterator[tuple[tuple[int, ...], list[int]]]:
-    n = len(solution)
-
-    if mode == "swap":
-        # zamiana dwóch elementów
-        for i in range(n - 1):
-            for j in range(i + 1, n):
-                neighbor = solution.copy()
-                neighbor[i], neighbor[j] = neighbor[j], neighbor[i]
-                yield (i, j), neighbor
-    elif mode == "insert":
-        # wstawienie na określoną pozycję i przesunięcie pozostałych elementów
-        for i in range(n):
-            for j in range(n):
-                if i == j or j == i - 1:
-                    continue
-                neighbor = solution.copy()
-                item = neighbor.pop(i)
-                neighbor.insert(j, item)
-                yield (min(i, j), max(i, j)), neighbor
-    elif mode == "invert2":
-        # odwrócenie kolejności elementów od i do j
-        for i in range(n - 1):
-            for j in range(i + 1, n):
-                neighbor = solution.copy()
-                neighbor[i : j + 1] = reversed(neighbor[i : j + 1])
-                yield (i, j), neighbor
-    elif mode == "adjacent_swap":
-        # zamiana tylko dwóch sąsiednich elementów
-        for i in range(n - 1):
-            neighbor = solution.copy()
-            neighbor[i], neighbor[i + 1] = neighbor[i + 1], neighbor[i]
-            yield (i, i + 1), neighbor
-    elif mode == "invert3":
-        # usunięcie trzech krawędzi i łączenie pozostałych elementów, dopóki nie da się ulepszyć
-        # k, i, j - indeksy cięcia
-        for i in range(n - 2):
-            for j in range(i + 1, n):
-                for k in range(j + 1, n + 1):
-                    prefix = solution[:i]  # początek permutacji - nie ruszamy
-                    seg1 = solution[i:j]
-                    seg2 = solution[j:k]
-                    suffix = solution[k:]  # koniec permutacji - nie ruszamy
-
-                    yield (i, j, k, 0), prefix + seg2 + seg1 + suffix
-                    if j - i >= 2:
-                        yield (i, j, k, 1), prefix + seg2 + seg1[::-1] + suffix
-                    if k - j >= 2:
-                        yield (i, j, k, 2), prefix + seg2[::-1] + seg1 + suffix
-                    if j - i >= 2 and k - j >= 2:
-                        yield (i, j, k, 3), prefix + seg1[::-1] + seg2[::-1] + suffix
-
-
-def iter_neighbors(solution: list[int], mode: str) -> Iterator[list[int]]:
-    for _, neighbor in iter_moves(solution, mode):
-        yield neighbor
-
-
-def random_neighbors(solution: list[int], mode: str, rng: random.Random) -> list[int]:
-    generator = rng
-    n = len(solution)
+def apply_move(solution: list[int], mode: str, move: tuple[int, ...]) -> list[int]:
     neighbor = solution.copy()
 
     if mode == "swap":
-        i, j = sorted(generator.sample(range(n), 2))
+        i, j = move
         neighbor[i], neighbor[j] = neighbor[j], neighbor[i]
         return neighbor
 
     if mode == "insert":
-        i, j = generator.sample(range(n), 2)
+        i, j = move
         item = neighbor.pop(i)
         neighbor.insert(j, item)
         return neighbor
 
     if mode == "invert2":
-        i, j = sorted(generator.sample(range(n), 2))
+        i, j = move
         neighbor[i : j + 1] = reversed(neighbor[i : j + 1])
         return neighbor
 
     if mode == "adjacent_swap":
-        i = generator.randrange(n - 1)
+        i, _ = move
         neighbor[i], neighbor[i + 1] = neighbor[i + 1], neighbor[i]
         return neighbor
 
-    if mode == "invert3":
-        i, j, k = sorted(generator.sample(range(n + 1), 3))
-        prefix = neighbor[:i]
-        seg1 = neighbor[i:j]
-        seg2 = neighbor[j:k]
-        suffix = neighbor[k:]
+    raise ValueError(f"Unknown neighborhood mode: {mode}")
 
-        options = [prefix + seg2 + seg1 + suffix]
-        if j - i >= 2:
-            options.append(prefix + seg2 + seg1[::-1] + suffix)
-        if k - j >= 2:
-            options.append(prefix + seg2[::-1] + seg1 + suffix)
-        if j - i >= 2 and k - j >= 2:
-            options.append(prefix + seg1[::-1] + seg2[::-1] + suffix)
 
-        return generator.choice(options)
+def move_to_tabu_attr(
+    solution: list[int], mode: str, move: tuple[int, ...]
+) -> tuple[int, ...]:
+    if mode in ("swap", "adjacent_swap", "invert2"):
+        i, j = move
+        a, b = solution[i], solution[j]
+        return min(a, b), max(a, b)
+
+    if mode == "insert":
+        i, j = move
+        return solution[i], solution[j]
 
     raise ValueError(f"Unknown neighborhood mode: {mode}")
+
+
+def count_moves(n: int, mode: str) -> int:
+    if mode in ("swap", "invert2"):
+        return n * (n - 1) // 2
+    if mode == "adjacent_swap":
+        return max(0, n - 1)
+    if mode == "insert":
+        return (n - 1) * (n - 1) if n >= 2 else 0
+    raise ValueError(f"Unknown neighborhood mode: {mode}")
+
+
+def iter_move_descriptors(n: int, mode: str) -> Iterator[tuple[int, ...]]:
+    if mode in ("swap", "invert2"):
+        for i in range(n - 1):
+            for j in range(i + 1, n):
+                yield i, j
+    elif mode == "adjacent_swap":
+        for i in range(n - 1):
+            yield i, i + 1
+    elif mode == "insert":
+        for i in range(n):
+            for j in range(n):
+                if i != j and j != i - 1:
+                    yield i, j
+    else:
+        raise ValueError(f"Unknown neighborhood mode: {mode}")
+
+
+def random_move_descriptor(n: int, mode: str, rng: random.Random) -> tuple[int, ...]:
+    if n < 2:
+        raise ValueError(f"Neighborhood '{mode}' requires at least 2 elements, got {n}")
+
+    if mode in ("swap", "invert2"):
+        i, j = sorted(rng.sample(range(n), 2))
+        return i, j
+
+    if mode == "adjacent_swap":
+        i = rng.randrange(n - 1)
+        return i, i + 1
+
+    if mode == "insert":
+        while True:
+            i, j = rng.sample(range(n), 2)
+            if j != i - 1:
+                return i, j
+
+    raise ValueError(f"Unknown neighborhood mode: {mode}")
+
+
+def sample_move_descriptors(
+    n: int,
+    mode: str,
+    sample_size: int | None,
+    rng: random.Random,
+) -> Iterator[tuple[int, ...]]:
+    if sample_size is None:
+        yield from iter_move_descriptors(n, mode)
+        return
+
+    if sample_size <= 0:
+        raise ValueError("sample_size must be positive")
+
+    total = count_moves(n, mode)
+    if sample_size >= total:
+        yield from iter_move_descriptors(n, mode)
+        return
+
+    seen: set[tuple[int, ...]] = set()
+    while len(seen) < sample_size:
+        seen.add(random_move_descriptor(n, mode, rng))
+    yield from seen
+
+
+def iter_moves(
+    solution: list[int], mode: str
+) -> Iterator[tuple[tuple[int, ...], list[int]]]:
+    for move in iter_move_descriptors(len(solution), mode):
+        yield move_to_tabu_attr(solution, mode, move), apply_move(solution, mode, move)
+
+
+def sample_moves(
+    solution: list[int],
+    mode: str,
+    sample_size: int | None,
+    rng: random.Random,
+) -> Iterator[tuple[tuple[int, ...], list[int]]]:
+    for move in sample_move_descriptors(len(solution), mode, sample_size, rng):
+        yield move_to_tabu_attr(solution, mode, move), apply_move(solution, mode, move)
+
+
+def iter_neighbors(solution: list[int], mode: str) -> Iterator[list[int]]:
+    for move in iter_move_descriptors(len(solution), mode):
+        yield apply_move(solution, mode, move)
+
+
+def random_neighbors(solution: list[int], mode: str, rng: random.Random) -> list[int]:
+    move = random_move_descriptor(len(solution), mode, rng)
+    return apply_move(solution, mode, move)

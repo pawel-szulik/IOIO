@@ -1,7 +1,7 @@
 import random
 from collections.abc import Callable
 
-from operators.neighborhoods import iter_neighbors
+from src.operators.neighborhoods import iter_neighbors
 
 
 def hill_climbing(
@@ -37,10 +37,10 @@ def hill_climbing(
                 current = best_neighbor
                 current_cost = best_neighbor_cost
                 improved = True
-            else:
-                raise ValueError(f"Unknown strategy: {strategy}")
+        else:
+            raise ValueError(f"Unknown strategy: {strategy}")
 
-        if improved:
+        if not improved:
             return current, current_cost
 
 

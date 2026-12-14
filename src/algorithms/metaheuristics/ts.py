@@ -2,7 +2,7 @@ import random
 from collections import deque
 from collections.abc import Callable
 
-from operators.neighborhoods import iter_moves
+from src.operators.neighborhoods import sample_moves
 
 
 def tabu_search(
@@ -14,41 +14,55 @@ def tabu_search(
     sample_size: int | None,
     seed: int,
 ) -> tuple[list[int], float]:
+    if iterations <= 0:
+        raise ValueError("iterations must be positive")
     if tabu_length < 0:
         raise ValueError("tabu_length must be non-negative")
+    if sample_size is not None and sample_size <= 0:
+        raise ValueError("sample_size must be positive")
 
     rng = random.Random(seed)
     current = solution.copy()
     best_cost = evaluate_fn(current)
     best = current.copy()
-    tabu_list = deque(maxlen=tabu_length)
+    tabu_list: deque[tuple[int, ...]] = deque(maxlen=tabu_length)
 
     for _ in range(iterations):
-        candidates = list(iter_moves(current, mode))
-        if sample_size is not None and sample_size < len(candidates):
-            sample = rng.sample(candidates, sample_size)
+        best_choice: tuple[tuple[int, ...], list[int]] | None = None
+        best_choice_cost = float("inf")
 
-            best_candidate: list[int] = []
-            best_candidate_move: tuple[int, ...] | None = None
-            best_candidate_cost = float("inf")
+        fallback_choice: tuple[tuple[int, ...], list[int]] | None = None
+        fallback_age = len(tabu_list)
+        fallback_cost = float("inf")
 
-            for move_attr, neigbour in sample:
-                cost = evaluate_fn(neigbour)
-                is_tabu = move_attr in tabu_list
-                if not is_tabu or cost < best_candidate_cost:
-                    best_candidate = neigbour
-                    best_candidate_move = move_attr
-                    best_candidate_cost = cost
+        for move_attr, neighbor in sample_moves(current, mode, sample_size, rng):
+            cost = evaluate_fn(neighbor)
+            if move_attr not in tabu_list or cost < best_cost:
+                if cost < best_choice_cost:
+                    best_choice = (move_attr, neighbor)
+                    best_choice_cost = cost
+            elif best_choice is None:
+                age = tabu_list.index(move_attr)
+                if age < fallback_age or (age == fallback_age and cost < fallback_cost):
+                    fallback_choice = (move_attr, neighbor)
+                    fallback_age = age
+                    fallback_cost = cost
 
-            if not best_candidate and best_candidate_move is None:
-                continue
+        if best_choice is not None:
+            chosen_move, chosen_neighbor = best_choice
+            chosen_cost = best_choice_cost
+        elif fallback_choice is not None:
+            chosen_move, chosen_neighbor = fallback_choice
+            chosen_cost = fallback_cost
+            tabu_list.remove(chosen_move)
+        else:
+            break
 
-            current = best_candidate.copy()
-            current_cost = best_candidate_cost
-            tabu_list.append(best_candidate_move)
+        current = chosen_neighbor
+        tabu_list.append(chosen_move)
 
-            if current_cost < best_cost:
-                best = current.copy()
-                best_cost = current_cost
+        if chosen_cost < best_cost:
+            best = current.copy()
+            best_cost = chosen_cost
 
     return best, best_cost
