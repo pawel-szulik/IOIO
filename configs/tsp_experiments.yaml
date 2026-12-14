@@ -1,0 +1,51 @@
+base_seed: 42
+default_runs: 5
+
+experiments:
+  - algorithm: nn
+    runs: 1
+    params:
+      start: 0
+  - algorithm: nn
+    runs: 1
+    params:
+      start: 12
+
+  - algorithm: ihc
+    params:
+      k: 5
+      mode: invert2
+      strategy: first
+  - algorithm: ihc
+    params:
+      k: 10
+      mode: invert2
+      strategy: first
+
+  - algorithm: sa
+    params:
+      t0: 100.0
+      alpha: 0.99
+      l_steps: 200
+      t_min: 0.001
+      mode: invert2
+  - algorithm: sa
+    params:
+      t0: 500.0
+      alpha: 0.99
+      l_steps: 200
+      t_min: 0.001
+      mode: invert2
+
+  - algorithm: ts
+    params:
+      iterations: 100
+      tabu_length: 20
+      mode: invert2
+      sample_size: 300
+  - algorithm: ts
+    params:
+      iterations: 200
+      tabu_length: 20
+      mode: invert2
+      sample_size: 300

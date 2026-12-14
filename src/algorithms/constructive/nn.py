@@ -1,11 +1,11 @@
 import numpy as np
 
 
-def nearest_neighbor(d: np.ndarray, start: int = 1) -> list[int]:
+def nearest_neighbor(d: np.ndarray, start: int = 0) -> list[int]:
     n = d.shape[0]
     if n == 0:
         return []
-    if not (1 <= start <= n):
+    if not (0 <= start < n):
         raise ValueError(f"Start city must be in range [0, {n - 1}], got {start}")
 
     visited = [False] * n
@@ -23,7 +23,7 @@ def nearest_neighbor(d: np.ndarray, start: int = 1) -> list[int]:
         if nearest_city == -1:
             break
         visited[nearest_city] = True
-        tour.append(nearest_city + 1)
+        tour.append(nearest_city)
         current = nearest_city
 
     return tour

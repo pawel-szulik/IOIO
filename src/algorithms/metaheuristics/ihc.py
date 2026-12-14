@@ -7,8 +7,8 @@ from operators.neighborhoods import iter_neighbors
 def hill_climbing(
     solution: list[int],
     evaluate_fn: Callable[[list[int]], float],
-    mode: str = "swap",
-    strategy: str = "first",
+    mode: str,
+    strategy: str,
 ) -> tuple[list[int], float]:
     current = solution.copy()
     current_cost = evaluate_fn(current)
@@ -47,10 +47,10 @@ def hill_climbing(
 def iterated_hill_climbing(
     n: int,
     evaluate_fn: Callable[[list[int]], float],
-    k: int = 10,
-    mode: str = "invert2",
-    strategy: str = "first",
-    seed: int | None = None,
+    k: int,
+    mode: str,
+    strategy: str,
+    seed: int,
 ) -> tuple[list[int], float]:
     if k < 1:
         raise ValueError("k must be greater than 0")
