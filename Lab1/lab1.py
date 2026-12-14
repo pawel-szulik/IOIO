@@ -23,6 +23,7 @@ def tour_length(tour: list[int], d: np.ndarray) -> float:
     return total
 
 
+# noinspection DuplicatedCode
 def nearest_neighbor(d: np.ndarray, start: int = 1) -> list[int]:
     n = d.shape[0]
     visited = [False] * n
