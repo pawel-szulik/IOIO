@@ -22,6 +22,7 @@ def order_crossover(
 
     return child
 
+
 def partially_mapped_crossover(
     parent1: list[int],
     parent2: list[int],
@@ -44,5 +45,35 @@ def partially_mapped_crossover(
         while item in mapping:
             item = mapping[item]
         child[k] = item
+
+    return child
+
+
+def cycle_crossover(
+    parent1: list[int],
+    parent2: list[int],
+    rng: random.Random,
+) -> list[int]:
+    n = len(parent1)
+    if n < 2 or len(parent2) != n:
+        raise ValueError("Parents must have the same length and at least 2 elements")
+
+    positions = {item: i for i, item in enumerate(parent1)}
+    visited = [False] * n
+    child = parent1.copy()
+    use_first = rng.choice((True, False))
+
+    for start in range(n):
+        if visited[start]:
+            continue
+
+        parent = parent1 if use_first else parent2
+        i = start
+        while not visited[i]:
+            visited[i] = True
+            child[i] = parent[i]
+            i = positions[parent2[i]]
+
+        use_first = not use_first
 
     return child
