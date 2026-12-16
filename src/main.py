@@ -6,6 +6,8 @@ from typing import Any
 import pandas as pd
 
 from src.algorithms.constructive.nn import nearest_neighbor
+from src.algorithms.metaheuristics.custom import variable_neighborhood_search
+from src.algorithms.metaheuristics.ga import genetic_algorithm
 from src.algorithms.metaheuristics.ihc import iterated_hill_climbing
 from src.algorithms.metaheuristics.sa import (
     estimate_initial_temperature,
@@ -90,20 +92,54 @@ def build_tsp_handlers(
             seed=algo_seed,
         )
 
+    def run_ga(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
+        _, algo_seed = split_seed(seed)
+        return genetic_algorithm(
+            n=problem.n,
+            evaluate_fn=problem.evaluate,
+            population_size=int(params["population_size"]),
+            generations=int(params["generations"]),
+            selection=str(params["selection"]),
+            tournament_size=int(params["tournament_size"]),
+            crossover=str(params["crossover"]),
+            pc=float(params["pc"]),
+            pm=float(params["pm"]),
+            mode=str(params["mode"]),
+            elite_size=int(params["elite_size"]),
+            seed=algo_seed,
+        )
+
+    def run_vns(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
+        init_seed, algo_seed = split_seed(seed)
+        return variable_neighborhood_search(
+            problem.random_solution(init_seed),
+            problem.evaluate,
+            iterations=int(params["iterations"]),
+            max_no_improvement=int(params["max_no_improvement"]),
+            modes=tuple(params["modes"]),
+            shake_steps=int(params["shake_steps"]),
+            local_mode=str(params["local_mode"]),
+            strategy=str(params["strategy"]),
+            seed=algo_seed,
+        )
+
     registry = {
         "nn": run_nn,
         "ihc": run_ihc,
         "sa": run_sa,
         "ts": run_ts,
+        "ga": run_ga,
+        "vns": run_vns,
     }
     preparers = {
         "nn": identity_prepare,
         "ihc": identity_prepare,
         "sa": prepare_sa,
         "ts": identity_prepare,
+        "ga": identity_prepare,
+        "vns": identity_prepare,
     }
     return registry, preparers
-
 
 def run_tsp() -> None:
     root = Path(__file__).resolve().parent.parent
