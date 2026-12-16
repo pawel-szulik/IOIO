@@ -1,15 +1,23 @@
 import random
 
 
+def validate_parents(parent1: list[int], parent2: list[int]) -> None:
+    n = len(parent1)
+    if n < 2 or len(parent2) != n:
+        raise ValueError("Parents must have the same length and at least 2 elements")
+
+    items = set(parent1)
+    if len(items) != n or items != set(parent2):
+        raise ValueError("Parents must be permutations of the same elements")
+
+
 def order_crossover(
     parent1: list[int],
     parent2: list[int],
     rng: random.Random,
 ) -> list[int]:
+    validate_parents(parent1, parent2)
     n = len(parent1)
-    if n < 2 or len(parent2) != n:
-        raise ValueError("Parents must have the same length and at least 2 elements")
-
     i, j = sorted(rng.sample(range(n), 2))
     child = parent1.copy()
     selected = set(parent1[i : j + 1])
@@ -28,10 +36,8 @@ def partially_mapped_crossover(
     parent2: list[int],
     rng: random.Random,
 ) -> list[int]:
+    validate_parents(parent1, parent2)
     n = len(parent1)
-    if n < 2 or len(parent2) != n:
-        raise ValueError("Parents must have the same length and at least 2 elements")
-
     i, j = sorted(rng.sample(range(n), 2))
     child = parent2.copy()
     child[i : j + 1] = parent1[i : j + 1]
@@ -54,10 +60,8 @@ def cycle_crossover(
     parent2: list[int],
     rng: random.Random,
 ) -> list[int]:
+    validate_parents(parent1, parent2)
     n = len(parent1)
-    if n < 2 or len(parent2) != n:
-        raise ValueError("Parents must have the same length and at least 2 elements")
-
     positions = {item: i for i, item in enumerate(parent1)}
     visited = [False] * n
     child = parent1.copy()
