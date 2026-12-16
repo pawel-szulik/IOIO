@@ -141,6 +141,7 @@ def build_tsp_handlers(
     }
     return registry, preparers
 
+
 def run_tsp() -> None:
     root = Path(__file__).resolve().parent.parent
     config_path = root / "configs" / "tsp_experiments.yaml"

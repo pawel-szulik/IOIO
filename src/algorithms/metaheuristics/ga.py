@@ -127,5 +127,3 @@ def genetic_algorithm(
         costs = next_costs
 
     return best, best_cost
-
-
