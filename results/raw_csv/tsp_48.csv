@@ -1,0 +1,60 @@
+﻿instance,algorithm,parameters,runs,base_seed,min,mean,max,std,mean_time_s,param_start,param_k,param_mode,param_strategy,param_t0,param_alpha,param_l_steps,param_t_min,param_iterations,param_tabu_length,param_sample_size
+TSP_48,nn,start=0,1,67,12861.0,12861.0,12861.0,0.0,0.001468,0,,,,,,,,,,
+TSP_48,nn,start=None,5,67,12439.0,13083.8,13882.0,486.896,0.000628,,,,,,,,,,,
+TSP_48,ihc,"k=5, mode=invert2, strategy=first",5,67,10756.0,10821.4,10855.0,34.121,4.66608,,5.0,invert2,first,,,,,,,
+TSP_48,ihc,"k=10, mode=invert2, strategy=first",5,67,10698.0,10734.4,10761.0,22.0599,9.442825,,10.0,invert2,first,,,,,,,
+TSP_48,sa,"t0=100.0, alpha=0.99, l_steps=200, t_min=0.001, mode=invert2",5,67,10769.0,10890.2,11030.0,88.3864,6.085732,,,invert2,,100.0,0.99,200.0,0.001,,,
+TSP_48,sa,"t0=500.0, alpha=0.99, l_steps=200, t_min=0.001, mode=invert2",5,67,10877.0,10902.8,10948.0,25.5296,6.391754,,,invert2,,500.0,0.99,200.0,0.001,,,
+TSP_48,ts,"iterations=100, tabu_length=20, mode=invert2, sample_size=300",5,67,10831.0,10925.8,11089.0,109.7842,0.665567,,,invert2,,,,,,100.0,20.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=invert2, sample_size=300",5,67,10748.0,10868.6,11089.0,131.3036,1.433421,,,invert2,,,,,,200.0,20.0,300.0
+TSP_48,ihc,"k=5, mode=swap, strategy=first",5,67,12708.0,13154.6,13509.0,338.2653,3.556516,,5.0,swap,first,,,,,,,
+TSP_48,ihc,"k=10, mode=swap, strategy=first",5,67,12708.0,12950.6,13313.0,229.3561,6.628941,,10.0,swap,first,,,,,,,
+TSP_48,ihc,"k=20, mode=swap, strategy=first",5,67,12216.0,12639.0,13123.0,308.3719,12.790156,,20.0,swap,first,,,,,,,
+TSP_48,ihc,"k=50, mode=swap, strategy=first",5,67,11422.0,12158.2,12626.0,433.1616,32.925767,,50.0,swap,first,,,,,,,
+TSP_48,ihc,"k=5, mode=insert, strategy=first",5,67,10880.0,11396.6,12360.0,507.5449,6.917013,,5.0,insert,first,,,,,,,
+TSP_48,ihc,"k=10, mode=insert, strategy=first",5,67,10880.0,11164.0,11478.0,189.704,13.980565,,10.0,insert,first,,,,,,,
+TSP_48,ihc,"k=20, mode=insert, strategy=first",5,67,10880.0,11070.2,11273.0,151.8439,29.767777,,20.0,insert,first,,,,,,,
+TSP_48,ihc,"k=50, mode=insert, strategy=first",5,67,10688.0,10881.4,10994.0,103.8684,74.375167,,50.0,insert,first,,,,,,,
+TSP_48,ihc,"k=20, mode=invert2, strategy=first",5,67,10698.0,10729.4,10752.0,17.9064,18.513688,,20.0,invert2,first,,,,,,,
+TSP_48,ihc,"k=50, mode=invert2, strategy=first",5,67,10638.0,10689.8,10725.0,34.4871,45.5097,,50.0,invert2,first,,,,,,,
+TSP_48,sa,"t0=None, alpha=0.9, l_steps=200, t_min=0.001, mode=swap",5,67,12674.0,13899.8,16097.0,1162.8934,0.600061,,,swap,,,0.9,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.95, l_steps=200, t_min=0.001, mode=swap",5,67,12781.0,13466.4,14084.0,567.9562,1.365759,,,swap,,,0.95,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=200, t_min=0.001, mode=swap",5,67,11015.0,11340.2,12044.0,368.8525,6.498241,,,swap,,,0.99,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.995, l_steps=200, t_min=0.001, mode=swap",5,67,11063.0,11350.6,11648.0,230.0144,12.616648,,,swap,,,0.995,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=50, t_min=0.001, mode=swap",5,67,11849.0,12469.4,13491.0,605.6103,1.554608,,,swap,,,0.99,50.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=100, t_min=0.001, mode=swap",5,67,11344.0,11923.2,12835.0,511.347,3.210426,,,swap,,,0.99,100.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=400, t_min=0.001, mode=swap",5,67,11130.0,11402.8,11850.0,288.3847,14.427616,,,swap,,,0.99,400.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.9, l_steps=200, t_min=0.001, mode=insert",5,67,10628.0,11181.2,11862.0,413.7523,0.65873,,,insert,,,0.9,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.95, l_steps=200, t_min=0.001, mode=insert",5,67,10716.0,11085.8,11451.0,257.5464,1.373827,,,insert,,,0.95,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=200, t_min=0.001, mode=insert",5,67,10746.0,11033.0,11233.0,186.3169,7.347471,,,insert,,,0.99,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.995, l_steps=200, t_min=0.001, mode=insert",5,67,10684.0,10857.4,10962.0,118.1247,14.06444,,,insert,,,0.995,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=50, t_min=0.001, mode=insert",5,67,10966.0,11187.8,11599.0,221.6352,1.706361,,,insert,,,0.99,50.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=100, t_min=0.001, mode=insert",5,67,10861.0,11018.6,11114.0,86.3449,3.272379,,,insert,,,0.99,100.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=400, t_min=0.001, mode=insert",5,67,10648.0,10801.2,11012.0,119.2399,12.591839,,,insert,,,0.99,400.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.9, l_steps=200, t_min=0.001, mode=invert2",5,67,10967.0,11053.4,11155.0,70.076,0.605829,,,invert2,,,0.9,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.95, l_steps=200, t_min=0.001, mode=invert2",5,67,10663.0,10816.8,10995.0,144.9336,1.236869,,,invert2,,,0.95,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=200, t_min=0.001, mode=invert2",5,67,10653.0,10753.6,10839.0,79.0332,6.471677,,,invert2,,,0.99,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.995, l_steps=200, t_min=0.001, mode=invert2",5,67,10638.0,10771.4,10890.0,109.0424,14.024106,,,invert2,,,0.995,200.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=50, t_min=0.001, mode=invert2",5,67,10761.0,10906.8,11036.0,93.7559,1.579317,,,invert2,,,0.99,50.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=100, t_min=0.001, mode=invert2",5,67,10738.0,10900.0,11108.0,128.8782,3.134032,,,invert2,,,0.99,100.0,0.001,,,
+TSP_48,sa,"t0=None, alpha=0.99, l_steps=400, t_min=0.001, mode=invert2",5,67,10653.0,10724.8,10861.0,87.1789,12.948897,,,invert2,,,0.99,400.0,0.001,,,
+TSP_48,ts,"iterations=200, tabu_length=5, mode=swap, sample_size=300",5,67,13263.0,14166.8,15955.0,1020.3808,1.302919,,,swap,,,,,,200.0,5.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=10, mode=swap, sample_size=300",5,67,13083.0,13890.4,15554.0,949.2263,1.215104,,,swap,,,,,,200.0,10.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=swap, sample_size=300",5,67,13054.0,14035.6,15358.0,1064.485,1.212665,,,swap,,,,,,200.0,20.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=50, mode=swap, sample_size=300",5,67,12804.0,13494.2,14305.0,542.5854,1.243594,,,swap,,,,,,200.0,50.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=swap, sample_size=100",5,67,12896.0,14378.6,16085.0,1147.3428,0.398628,,,swap,,,,,,200.0,20.0,100.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=swap, sample_size=200",5,67,12725.0,13337.8,15174.0,921.7782,0.892668,,,swap,,,,,,200.0,20.0,200.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=swap, sample_size=500",5,67,12432.0,13281.6,14794.0,805.4776,2.133196,,,swap,,,,,,200.0,20.0,500.0
+TSP_48,ts,"iterations=200, tabu_length=5, mode=insert, sample_size=300",5,67,10931.0,11678.2,12196.0,469.6822,1.180533,,,insert,,,,,,200.0,5.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=10, mode=insert, sample_size=300",5,67,10984.0,11574.6,12211.0,413.4357,1.197575,,,insert,,,,,,200.0,10.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=insert, sample_size=300",5,67,10921.0,11546.0,12241.0,426.4533,1.252362,,,insert,,,,,,200.0,20.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=50, mode=insert, sample_size=300",5,67,11007.0,11664.0,12345.0,437.9004,1.33886,,,insert,,,,,,200.0,50.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=insert, sample_size=100",5,67,11451.0,12325.4,13119.0,619.4102,0.409575,,,insert,,,,,,200.0,20.0,100.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=insert, sample_size=200",5,67,11049.0,11658.8,12386.0,594.5151,0.820977,,,insert,,,,,,200.0,20.0,200.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=insert, sample_size=500",5,67,10963.0,11433.6,11938.0,311.86,2.051893,,,insert,,,,,,200.0,20.0,500.0
+TSP_48,ts,"iterations=200, tabu_length=5, mode=invert2, sample_size=300",5,67,10746.0,10921.6,11136.0,125.7563,1.308703,,,invert2,,,,,,200.0,5.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=10, mode=invert2, sample_size=300",5,67,10746.0,10826.4,10891.0,50.7961,1.37857,,,invert2,,,,,,200.0,10.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=50, mode=invert2, sample_size=300",5,67,10736.0,10814.4,10975.0,88.4864,1.330218,,,invert2,,,,,,200.0,50.0,300.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=invert2, sample_size=100",5,67,10815.0,11103.8,11315.0,179.3615,0.426136,,,invert2,,,,,,200.0,20.0,100.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=invert2, sample_size=200",5,67,10653.0,10880.2,11069.0,146.2866,0.867295,,,invert2,,,,,,200.0,20.0,200.0
+TSP_48,ts,"iterations=200, tabu_length=20, mode=invert2, sample_size=500",5,67,10805.0,10980.4,11226.0,154.246,2.265917,,,invert2,,,,,,200.0,20.0,500.0
