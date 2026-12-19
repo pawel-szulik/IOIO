@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import yaml
+from tqdm import tqdm
 
 
 def load_experiment_config(config_path: str | Path) -> dict[str, Any]:
@@ -54,7 +55,12 @@ def run_single_experiment(
     best_perm: list[int] = []
     best_cost = float("inf")
 
-    for run_idx in range(runs):
+    for run_idx in tqdm(
+        range(runs),
+        desc=f"  {algorithm_name} runs",
+        unit="run",
+        leave=False,
+    ):
         seed = base_seed + run_idx
         start_time = time.perf_counter()
         perm, cost = algorithm_fn(resolved_parameters, seed)
@@ -110,11 +116,13 @@ def run_experiment_set(
     rows: list[dict[str, Any]] = []
     best_per_algorithm: dict[str, dict[str, Any]] = {}
 
-    for exp in experiments:
+    progress = tqdm(experiments, desc=instance_name, unit="exp")
+    for exp in progress:
         algorithm_name = str(exp["algorithm"])
         params = exp["params"]
         if not isinstance(params, dict):
             raise TypeError(f"params for '{algorithm_name}' must be a dictionary")
+        progress.set_postfix_str(f"{algorithm_name}: {format_parameters(params)}")
 
         runs = int(exp["runs"]) if "runs" in exp else default_runs
         base_seed = int(exp["base_seed"]) if "base_seed" in exp else global_seed

@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from tqdm import tqdm
 
 from src.algorithms.metaheuristics.ihc import hill_climbing, iterated_hill_climbing
 from src.algorithms.metaheuristics.sa import (
@@ -22,7 +23,7 @@ def run_ihc(
     best_tour: list[int] = []
     best_cost = float("inf")
 
-    for seed in range(runs):
+    for seed in tqdm(range(runs), desc=f"IHC (k={k}, {mode})", unit="run", leave=False):
         start_time = time.perf_counter()
         tour, cost = iterated_hill_climbing(
             n=problem.n,
@@ -58,7 +59,9 @@ def run_sa(
     best_tour: list[int] = []
     best_cost = float("inf")
 
-    for seed in range(runs):
+    for seed in tqdm(
+        range(runs), desc=f"SA ({mode}, alpha={alpha})", unit="run", leave=False
+    ):
         init_seed, algo_seed = split_seed(seed)
         init_tour = problem.random_solution(init_seed)
         start_time = time.perf_counter()
@@ -98,7 +101,9 @@ def run_ts(
     best_tour: list[int] = []
     best_cost = float("inf")
 
-    for seed in range(runs):
+    for seed in tqdm(
+        range(runs), desc=f"TS ({mode}, tabu={tabu_length})", unit="run", leave=False
+    ):
         init_seed, algo_seed = split_seed(seed)
         init_tour = problem.random_solution(init_seed)
         start_time = time.perf_counter()
