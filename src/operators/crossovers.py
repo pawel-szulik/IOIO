@@ -16,9 +16,21 @@ def order_crossover(
     parent2: list[int],
     rng: random.Random,
 ) -> list[int]:
+    i, j = sorted(rng.sample(range(len(parent1)), 2))
+    return order_crossover_at(parent1, parent2, i, j)
+
+
+def order_crossover_at(
+    parent1: list[int],
+    parent2: list[int],
+    i: int,
+    j: int,
+) -> list[int]:
     validate_parents(parent1, parent2)
     n = len(parent1)
-    i, j = sorted(rng.sample(range(n), 2))
+    if not 0 <= i < j < n:
+        raise ValueError("Expected 0 <= i < j < n")
+
     child = parent1.copy()
     selected = set(parent1[i : j + 1])
     pos = (j + 1) % n
@@ -36,9 +48,21 @@ def partially_mapped_crossover(
     parent2: list[int],
     rng: random.Random,
 ) -> list[int]:
+    i, j = sorted(rng.sample(range(len(parent1)), 2))
+    return partially_mapped_crossover_at(parent1, parent2, i, j)
+
+
+def partially_mapped_crossover_at(
+    parent1: list[int],
+    parent2: list[int],
+    i: int,
+    j: int,
+) -> list[int]:
     validate_parents(parent1, parent2)
     n = len(parent1)
-    i, j = sorted(rng.sample(range(n), 2))
+    if not 0 <= i < j < n:
+        raise ValueError("Expected 0 <= i < j < n")
+
     child = parent2.copy()
     child[i : j + 1] = parent1[i : j + 1]
     mapping = {parent1[k]: parent2[k] for k in range(i, j + 1)}
@@ -58,26 +82,14 @@ def partially_mapped_crossover(
 def cycle_crossover(
     parent1: list[int],
     parent2: list[int],
-    rng: random.Random,
+    rng: random.Random | None = None,
 ) -> list[int]:
     validate_parents(parent1, parent2)
-    n = len(parent1)
     positions = {item: i for i, item in enumerate(parent1)}
-    visited = [False] * n
-    child = parent1.copy()
-    use_first = rng.choice((True, False))
-
-    for start in range(n):
-        if visited[start]:
-            continue
-
-        parent = parent1 if use_first else parent2
-        i = start
-        while not visited[i]:
-            visited[i] = True
-            child[i] = parent[i]
-            i = positions[parent2[i]]
-
-        use_first = not use_first
-
-    return child
+    child = parent2.copy()
+    i = 0
+    while True:
+        child[i] = parent1[i]
+        i = positions[parent2[i]]
+        if i == 0:
+            return child
