@@ -6,6 +6,7 @@ from typing import Any
 import pandas as pd
 
 from src.algorithms.constructive.nn import nearest_neighbor
+from src.algorithms.improvements.improvement_1 import geometric_nn
 from src.algorithms.metaheuristics.custom import variable_neighborhood_search
 from src.algorithms.metaheuristics.ga import genetic_algorithm
 from src.algorithms.metaheuristics.ihc import iterated_hill_climbing
@@ -25,6 +26,8 @@ def split_seed(seed: int) -> tuple[int, int]:
 
 def build_tsp_handlers(
     problem: TSPProblem,
+    *,
+    direct_ga_seed: bool = False,
 ) -> tuple[
     dict[str, Callable[[dict[str, Any], int], tuple[list[int], float]]],
     dict[str, Callable[[dict[str, Any]], dict[str, Any]]],
@@ -44,14 +47,20 @@ def build_tsp_handlers(
         )
         return {**params, "t0": t0}
 
-    def run_nn(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
-        start_raw = params["start"]
-        start = (
+    def get_start(params: dict[str, Any], seed: int) -> int:
+        start_raw = params.get("start", 0)
+        return (
             random.Random(seed).randrange(problem.n)
             if start_raw is None
             else int(start_raw)
         )
-        tour = nearest_neighbor(problem.distance_matrix, start=start)
+
+    def run_nn(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
+        tour = nearest_neighbor(problem.distance_matrix, start=get_start(params, seed))
+        return tour, problem.evaluate(tour)
+
+    def run_geometric_nn(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
+        tour = geometric_nn(problem.distance_matrix, start=get_start(params, seed))
         return tour, problem.evaluate(tour)
 
     def run_ihc(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
@@ -93,20 +102,22 @@ def build_tsp_handlers(
         )
 
     def run_ga(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
-        _, algo_seed = split_seed(seed)
+        algo_seed = seed if direct_ga_seed else split_seed(seed)[1]
         return genetic_algorithm(
             n=problem.n,
             evaluate_fn=problem.evaluate,
             population_size=int(params["population_size"]),
             generations=int(params["generations"]),
             selection=str(params["selection"]),
-            tournament_size=int(params["tournament_size"]),
+            tournament_size=int(params.get("tournament_size", 3)),
             crossover=str(params["crossover"]),
             pc=float(params["pc"]),
             pm=float(params["pm"]),
             mode=str(params["mode"]),
             elite_size=int(params["elite_size"]),
             seed=algo_seed,
+            s=float(params.get("s", 1.7)),
+            roulette_method=str(params.get("roulette_method", "inverse")),
         )
 
     def run_vns(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
@@ -130,6 +141,7 @@ def build_tsp_handlers(
         "ts": run_ts,
         "ga": run_ga,
         "vns": run_vns,
+        "geometric_nn": run_geometric_nn,
     }
     preparers = {
         "nn": identity_prepare,
@@ -138,6 +150,7 @@ def build_tsp_handlers(
         "ts": identity_prepare,
         "ga": identity_prepare,
         "vns": identity_prepare,
+        "geometric_nn": identity_prepare,
     }
     return registry, preparers
 
