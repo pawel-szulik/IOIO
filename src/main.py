@@ -7,6 +7,7 @@ import pandas as pd
 
 from src.algorithms.constructive.nn import nearest_neighbor
 from src.algorithms.improvements.improvement_1 import geometric_nn
+from src.algorithms.improvements.improvement_2 import partial_ihc
 from src.algorithms.metaheuristics.custom import variable_neighborhood_search
 from src.algorithms.metaheuristics.ga import genetic_algorithm
 from src.algorithms.metaheuristics.ihc import iterated_hill_climbing
@@ -74,6 +75,18 @@ def build_tsp_handlers(
             seed=algo_seed,
         )
 
+    def run_partial_ihc(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
+        _, algo_seed = split_seed(seed)
+        return partial_ihc(
+            n=problem.n,
+            evaluate_fn=problem.evaluate,
+            move_budget=params["move_budget"],
+            mode=str(params["mode"]),
+            strategy=str(params["strategy"]),
+            keep_ratio=float(params["keep_ratio"]),
+            seed=algo_seed,
+        )
+
     def run_sa(params: dict[str, Any], seed: int) -> tuple[list[int], float]:
         init_seed, algo_seed = split_seed(seed)
         return simulated_annealing(
@@ -137,6 +150,7 @@ def build_tsp_handlers(
     registry = {
         "nn": run_nn,
         "ihc": run_ihc,
+        "partial_ihc": run_partial_ihc,
         "sa": run_sa,
         "ts": run_ts,
         "ga": run_ga,
@@ -146,6 +160,7 @@ def build_tsp_handlers(
     preparers = {
         "nn": identity_prepare,
         "ihc": identity_prepare,
+        "partial_ihc": identity_prepare,
         "sa": prepare_sa,
         "ts": identity_prepare,
         "ga": identity_prepare,

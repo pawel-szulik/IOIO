@@ -24,6 +24,12 @@ def to_one_based(perm: list[int]) -> list[int]:
     return [item + 1 for item in perm]
 
 
+def best_permutation_column(algorithm: str, params: dict[str, Any]) -> str:
+    if algorithm == "partial_ihc" and float(params["keep_ratio"]) == 0:
+        return "ihc_baseline"
+    return algorithm
+
+
 def random_permutation(n: int, seed: int) -> list[int]:
     rng = random.Random(seed)
     perm = list(range(n))
@@ -145,10 +151,11 @@ def run_experiment_set(
             row[f"param_{param_key}"] = "" if param_val is None else param_val
         rows.append(row)
 
-        if algorithm_name not in best_per_algorithm or exact_best_cost < float(
-            best_per_algorithm[algorithm_name]["best_cost"]
+        column = best_permutation_column(algorithm_name, params)
+        if column not in best_per_algorithm or exact_best_cost < float(
+            best_per_algorithm[column]["best_cost"]
         ):
-            best_per_algorithm[algorithm_name] = {
+            best_per_algorithm[column] = {
                 "best_cost": exact_best_cost,
                 "parameters": format_parameters(params),
                 "permutation_1based": best_perm_1based,
