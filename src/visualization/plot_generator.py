@@ -1,10 +1,12 @@
 import argparse
+import base64
 import json
 import math
 import re
 import warnings
 from collections.abc import Iterator
 from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 
 import matplotlib as mpl
@@ -13,10 +15,11 @@ import pandas as pd
 from matplotlib.backends.backend_pdf import PdfPages
 from openpyxl import load_workbook
 
-from src.algorithms.improvements.improvement_1 import project_cities
+from src.algorithms.constructive.nn import nearest_neighbor
+from src.algorithms.improvements.improvement_1 import project_cities, remove_crossings
 from src.problems.tsp import TSPProblem
 from src.runner.experiment_runner import best_permutation_column, is_valid_permutation
-from src.visualization import charts
+from src.visualization import charts, classic
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
@@ -149,6 +152,8 @@ def parameter_groups(
         ):
             instance, start = group_key[:2]
             city = "losowe" if start == "None" else str(int(start) + 1)
+            if start == "None" and not {"base_seed", "runs"}.issubset(conditions):
+                continue
             if len(subset) == 2 and subset["algorithm"].nunique() == 2:
                 yield instance, "nn", "algorithm", "algorithm", [
                     f"Miasto startowe   {city}",
@@ -205,9 +210,18 @@ def load_results(path: Path) -> pd.DataFrame:
         df.empty
         or not np.isfinite(df[cols].to_numpy(dtype=float)).all()
         or (df[cols] < 0).any().any()
-        or (df["mean"] < df["min"]).any()
+        or (df["mean"] + 0.000051 < df["min"]).any()
     ):
         raise ValueError("Invalid experiment statistics")
+    # Lab 3 keeps an exact minimum but rounds the mean to four decimals.
+    df["mean"] = df["mean"].clip(lower=df["min"])
+    if "geometric_nn" in df.algorithm.values:
+        # A missing start parameter defaults to city 1 in both NN handlers.
+        if "param_start" not in df:
+            df["param_start"] = pd.Series(index=df.index, dtype="string")
+        df["param_start"] = df.param_start.astype("string")
+        mask = df.algorithm.isin(["nn", "geometric_nn"]) & df.param_start.isna()
+        df.loc[mask, "param_start"] = "0"
     return df
 
 
@@ -327,13 +341,16 @@ def write_html(path, source, panels, methods):
     path.write_text(template.replace("REPORT_DATA_PLACEHOLDER", data), encoding="utf-8")
 
 
-def report_pages(path, df, solvers, output_dir):
+def with_methods(df):
     df = df.copy()
     df["method"] = [
         best_permutation_column(a, {"keep_ratio": r}) if a == "partial_ihc" else a
         for a, r in zip(df.algorithm, df.get("param_keep_ratio", [None] * len(df)))
     ]
-    panels = {}
+    return df
+
+
+def report_pages(path, df, solvers, panels):
     groups = sorted(df.groupby("instance"), key=lambda p: int(p[0].split("_")[-1]))
     if len(groups) > 1 and len(groups) <= 4 and df.method.nunique() <= 9:
         yield "porownanie", charts.overview(groups, solvers)
@@ -356,9 +373,6 @@ def report_pages(path, df, solvers, output_dir):
         if g.algorithm.nunique() == 1 and len(g) > 1:
             yield from parameter_pages(g, None, solvers)
 
-    if panels:
-        write_html(output_dir / "raport.html", path.name, panels, df.method.unique())
-
 
 def start_pages(path):
     with pd.ExcelFile(path) as book:
@@ -371,6 +385,118 @@ def start_pages(path):
                 yield instance + "_start", charts.starts(instance, values)
 
 
+def matching_nn_routes(instance, rows, panel):
+    # The runner stores only one global best per method. Its NN start may differ
+    # from the start in this controlled comparison, even within the same CSV.
+    if not instance.startswith("TSP_") or rows.param_start.iloc[0] == "None":
+        return
+    start = int(rows.param_start.iloc[0])
+    pair = rows.set_index("algorithm")
+    names = ("nn", "geometric_nn")
+    if all(
+        name in panel["routes"]
+        and panel["routes"][name]["tour"][0] == start + 1
+        and abs(panel["routes"][name]["cost"] - pair.loc[name, "min"]) <= 0.000051
+        for name in names
+    ):
+        yield from classic.correction(instance, panel)
+        return
+    n = int(instance.split("_")[-1])
+    path = next((ROOT / "data/tsp").glob(f"*_{n}.xlsx"), None)
+    if path is None or not 0 <= start < n:
+        return
+    problem = TSPProblem(path)
+    try:
+        xy = project_cities(problem.distance_matrix)
+        tour = nearest_neighbor(problem.distance_matrix, start=start)
+        corrected = remove_crossings(tour, xy)
+    except ValueError as exc:
+        warnings.warn(f"Skipping NN projection: {exc}")
+        return
+    reconstructed = dict(xy=xy[:, ::-1], routes={})
+    for name, cycle in zip(names, (tour, corrected)):
+        cost = problem.evaluate(cycle)
+        if abs(cost - pair.loc[name, "min"]) > 0.000051:
+            warnings.warn(f"Skipping NN projection: {name} differs from CSV")
+            return
+        reconstructed["routes"][name] = dict(tour=[i + 1 for i in cycle], cost=cost)
+    yield from classic.correction(instance, reconstructed, reconstructed=True)
+
+
+def standalone_pages(df, solvers, panels, parameter=None, all_parameters=False):
+    for instance, group in sorted(
+        df.groupby("instance"), key=lambda item: int(item[0].split("_")[-1])
+    ):
+        solver = solvers.get(instance)
+        panel = panels.get(instance, {"routes": {}})
+        if not parameter and not all_parameters:
+            ranking = charts.ranking(group)
+            if len(ranking) > 1 or len(group) == 1:
+                for start in range(0, len(ranking), 9):
+                    yield from classic.series_pages(
+                        instance, ranking.iloc[start : start + 9], solver
+                    )
+        for _, name, param, key, fixed, rows in parameter_groups(group, parameter):
+            if not (
+                all_parameters
+                or parameter
+                or group.algorithm.nunique() == 1
+                or param in ("keep_ratio", "algorithm")
+            ):
+                continue
+            if param == "algorithm":
+                yield from matching_nn_routes(instance, rows, panel)
+            if (
+                param == "keep_ratio"
+                and name == "partial_ihc"
+                and {
+                    "param_mode",
+                    "param_strategy",
+                    "param_move_budget",
+                    "runs",
+                    "base_seed",
+                }.issubset(rows.columns)
+            ):
+                yield from classic.restart_effect(instance, rows, fixed)
+            numbers = pd.to_numeric(rows[key], errors="coerce")
+            if numbers.notna().all():
+                rows = rows.loc[numbers.sort_values().index]
+            for start in range(0, len(rows), 9):
+                part = rows.iloc[start : start + 9]
+                yield from classic.series_pages(instance, part, solver, key, fixed)
+
+
+def save_pages(pages, folder, pdf_path=None, panels=None):
+    count = 0
+    pdf = PdfPages(pdf_path) if pdf_path else nullcontext()
+    with pdf as document:
+        for count, (stem, fig) in enumerate(pages, 1):
+            folder.mkdir(parents=True, exist_ok=True)
+            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem)
+            fig.savefig(folder / f"{stem}_{count:03d}.png", dpi=150)
+            if document:
+                document.savefig(fig)
+            if panels:
+                instance = "_".join(stem.split("_")[:2])
+                if instance in panels:
+                    buffer = BytesIO()
+                    fig.savefig(buffer, format="png", dpi=88)
+                    panels[instance].setdefault("plots", []).append(
+                        {
+                            "title": fig.texts[2].get_text(),
+                            "section": fig.texts[0]
+                            .get_text()
+                            .removeprefix("IO    /    ")
+                            .replace("   /   ", " · "),
+                            "image": base64.b64encode(buffer.getvalue()).decode(
+                                "ascii"
+                            ),
+                        }
+                    )
+            fig.clear()
+    return count
+
+
 def generate_plots(
     input_path: Path,
     output_dir: Path,
@@ -378,7 +504,9 @@ def generate_plots(
     parameter: str | None = None,
     solver_path: Path = SOLVER_FILE,
     report: bool = False,
+    classic_only: bool = False,
 ) -> int:
+    panels = {}
     if input_path.suffix == ".xlsx":
         if parameter or algorithm:
             raise ValueError("Lab 1 expects no filters")
@@ -388,24 +516,47 @@ def generate_plots(
         if algorithm:
             df = df[df.algorithm == algorithm]
         solvers = load_solver_results(solver_path) if solver_path.is_file() else {}
-        if report and not parameter:
-            pages = report_pages(input_path, df, solvers, output_dir)
+        df = with_methods(df)
+        if classic_only:
+            pages = standalone_pages(
+                df, solvers, panels, parameter, all_parameters=True
+            )
+        elif report and not parameter:
+            pages = report_pages(input_path, df, solvers, panels)
         else:
             pages = parameter_pages(df, parameter, solvers)
     output_dir.mkdir(parents=True, exist_ok=True)
-    count = 0
-    pdf = PdfPages(output_dir / "raport.pdf") if report else nullcontext()
-    with (
-        mpl.rc_context({"pdf.fonttype": 42, "font.family": "DejaVu Sans"}),
-        pdf as document,
-    ):
-        for count, (stem, fig) in enumerate(pages, 1):
-            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem)
-            fig.savefig(output_dir / f"{stem}_{count:03d}.png", dpi=150)
-            if document:
-                document.savefig(fig)
-            fig.clear()
-    return count
+    with mpl.rc_context({"pdf.fonttype": 42, "font.family": "DejaVu Sans"}):
+        count = save_pages(
+            pages, output_dir, output_dir / "raport.pdf" if report else None
+        )
+        if report and not classic_only and input_path.suffix != ".xlsx":
+            extra = standalone_pages(df, solvers, panels, parameter)
+            count += save_pages(
+                extra, output_dir / "wykresy", output_dir / "wykresy.pdf", panels
+            )
+            if panels:
+                write_html(
+                    output_dir / "raport.html",
+                    input_path.name,
+                    panels,
+                    df.method.unique(),
+                )
+        return count
+
+
+def result_files(root):
+    # The combined CSV already includes the individual instances.
+    raw = root / "raw_csv"
+    for path in sorted(raw.glob("*.csv")):
+        if path.stem.endswith("_best"):
+            continue
+        combined = raw / (path.stem.split("_")[0] + "_all_results.csv")
+        if path == combined or not combined.exists():
+            yield path
+    for path in sorted((root / "lab3").glob("*.csv")):
+        if re.fullmatch(r"[a-zA-Z0-9]+_tsp_\d+", path.stem):
+            yield path
 
 
 if __name__ == "__main__":
@@ -422,10 +573,49 @@ if __name__ == "__main__":
     )
     parser.add_argument("--parameter")
     parser.add_argument("--solver-file", type=Path, default=SOLVER_FILE)
+    parser.add_argument(
+        "--classic",
+        action="store_true",
+        help="Osobne PNG dla każdego porównania parametrów",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Raporty dla wyników projektu i Lab 3, każdy w osobnym katalogu",
+    )
     args = parser.parse_args()
+    if args.all:
+        if args.algorithm or args.parameter:
+            parser.error("--all nie przyjmuje filtrów")
+        root = args.output or RESULTS / "plots"
+        files = list(result_files(RESULTS))
+        if not files:
+            parser.error("Brak wyników w results/raw_csv i results/lab3")
+        for path in files:
+            dest = root / path.stem / "raport"
+            count = generate_plots(
+                path, dest, solver_path=args.solver_file, report=True
+            )
+            if args.classic:
+                count += generate_plots(
+                    path,
+                    dest / "parametry",
+                    solver_path=args.solver_file,
+                    classic_only=True,
+                )
+            print(f"Liczba wykresów: {count}  |  {dest}")
+        raise SystemExit(0)
     folder = args.output or RESULTS / "plots" / args.input.stem
-    if args.report and not args.output:
-        suffix = "_".join(v for v in ("raport", args.algorithm, args.parameter) if v)
+    if (args.report or args.classic) and not args.output:
+        suffix = "_".join(
+            v
+            for v in (
+                "klasyczne" if args.classic else "raport",
+                args.algorithm,
+                args.parameter,
+            )
+            if v
+        )
         folder /= re.sub(r"[^a-zA-Z0-9_-]", "_", suffix)
     count = generate_plots(
         args.input,
@@ -434,6 +624,7 @@ if __name__ == "__main__":
         args.parameter,
         args.solver_file,
         args.report,
+        args.classic,
     )
     if count == 0:
         parser.error(

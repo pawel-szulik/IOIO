@@ -376,6 +376,13 @@
         <tbody></tbody>
       </table>
     </div>
+    <section id="gallery" hidden>
+      <div class="tools">
+        <h2>Wykresy do sprawozdania</h2>
+        <select id="plot" aria-label="Wybierz wykres" style="max-width:100%"></select>
+      </div>
+      <img id="figure" style="display:block;width:100%;border:1px solid var(--line);border-radius:14px" alt="" />
+    </section>
     <p id="source"></p>
   </main>
   <script>
@@ -417,6 +424,17 @@
     }
     function pick(instance) {
       g = data.instances[instance];
+      const plots = g.plots || [];
+      $("#gallery").hidden = !plots.length;
+      const picker = $("#plot");
+      picker.replaceChildren();
+      plots.forEach((p,i) => picker.add(new Option(p.section+"  ·  "+p.title, i)));
+      picker.onchange = () => {
+        const plot = plots[picker.value];
+        $("#figure").alt = plot.title;
+        $("#figure").src = "data:image/png;base64," + plot.image;
+      };
+      if (plots.length) picker.onchange();
       for (const b of $("#sizes").children) selected(b, b.value === instance);
       $("#ref").textContent = g.solver ? "Solver   " + fmt(g.solver) : "Brak wyniku Solvera";
       $("#meta").textContent =
