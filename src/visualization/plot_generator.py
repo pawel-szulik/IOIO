@@ -1,13 +1,22 @@
 import argparse
+import json
 import math
 import re
+import warnings
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 
-import matplotlib.pyplot as plt
+import matplotlib as mpl
+import numpy as np
 import pandas as pd
-from matplotlib.ticker import ScalarFormatter
+from matplotlib.backends.backend_pdf import PdfPages
 from openpyxl import load_workbook
+
+from src.algorithms.improvements.improvement_1 import project_cities
+from src.problems.tsp import TSPProblem
+from src.runner.experiment_runner import best_permutation_column, is_valid_permutation
+from src.visualization import charts
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
@@ -29,7 +38,7 @@ def load_solver_results(path: Path) -> dict[str, float]:
     return results
 
 
-def load_results(path: Path) -> pd.DataFrame:
+def load_csv(path: Path) -> pd.DataFrame:
     with path.open(encoding="utf-8-sig") as file:
         lab = file.readline().startswith("instancja;")
 
@@ -139,92 +148,227 @@ def parameter_groups(
             ["instance", "param_start", *conditions]
         ):
             instance, start = group_key[:2]
+            city = "losowe" if start == "None" else str(int(start) + 1)
             if len(subset) == 2 and subset["algorithm"].nunique() == 2:
                 yield instance, "nn", "algorithm", "algorithm", [
-                    f"start={start}"
+                    f"Miasto startowe   {city}",
+                    *(f"{k}={subset[k].iloc[0]}" for k in conditions),
                 ], subset
 
 
-def plot_results(
-    data: pd.DataFrame,
-    key: str,
-    title: str,
-    constants: list[str],
-    solver: float | None,
-    output: Path,
-) -> None:
-    labels = data[key].astype(str)
-    numeric = pd.to_numeric(labels, errors="coerce")
-    if numeric.notna().all():
-        data = data.loc[numeric.sort_values().index]
-        labels = labels.loc[data.index]
-
-    if key == "algorithm":
-        labels = labels.replace({"nn": "NN", "geometric_nn": "NN po korekcie"})
-    elif key == "param_selection":
-        labels = labels.str.replace(" (", "\n(", regex=False)
-
-    x = list(range(len(data)))
-    fig, axes = plt.subplots(2, 2, figsize=(max(11, len(x) * 1.65), 7.5))
-    fig.suptitle(title, fontsize=15, fontweight="bold")
-    fig.text(0.5, 0.92, "   ".join(constants), ha="center", fontsize=9)
-
-    cost, deviation, time, gap = axes.flat
-    line = "-" if numeric.notna().all() else ""
-    cost.plot(x, data["min"], "o" + line, label="Minimum", color="#006C67")
-    cost.plot(
-        x,
-        data["mean"],
-        "s" + line * 2,
-        label="Średnia",
-        color="#3455A4",
-        fillstyle="none",
-        markersize=9,
+def load_lab2(path: Path) -> pd.DataFrame:
+    raw = path.read_bytes()
+    text = raw.decode(
+        "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     )
-    cost.set_title("Długość trasy" if title.startswith("TSP") else "Czas zakończenia")
-    deviation.bar(x, data["std"], color="#3455A4", width=0.55)
-    deviation.set_title("Odchylenie standardowe")
-    if (data["std"] == 0).all():
-        deviation.set_ylim(0, 1)
-        deviation.set_yticks([0])
-        note = (
-            "Jeden przebieg na wariant"
-            if "runs" in data and (data["runs"] == 1).all()
-            else "Odchylenie równe 0"
+    rows = []
+    instance = None
+    for line in text.splitlines():
+        if match := re.fullmatch(r"=== Instance (\d+) ===", line):
+            instance = "TSP_" + match[1]
+        elif " -> min:" in line:
+            match = re.fullmatch(
+                r"(IHC|SA|TS) \((.+), (.+)\) -> min: ([\d.]+), mean: ([\d.]+), time: ([\d.]+)s",
+                line,
+            )
+            if not match or instance is None:
+                raise ValueError(f"Unknown Lab 2 result: {line}")
+            alg, a, b, minimum, mean, time = match.groups()
+            mode, setting = (b, a) if alg == "IHC" else (a, b)
+            key, val = setting.split("=")
+            if key == "tabu":
+                key = "tabu_length"
+            rows.append(
+                dict(
+                    instance=instance,
+                    algorithm=alg.lower(),
+                    param_mode=mode,
+                    parameters=f"mode={mode}, {key}={val}",
+                    min=float(minimum),
+                    mean=float(mean),
+                    std=np.nan,
+                    mean_time_s=float(time),
+                    **{f"param_{key}": val},
+                )
+            )
+    if not rows:
+        raise ValueError("No Lab 2 results found")
+    return pd.DataFrame(rows)
+
+
+def load_results(path: Path) -> pd.DataFrame:
+    df = load_lab2(path) if path.suffix == ".txt" else load_csv(path)
+    cols = ["min", "mean", "mean_time_s"]
+    if path.suffix != ".txt":
+        cols.append("std")
+    if (
+        df.empty
+        or not np.isfinite(df[cols].to_numpy(dtype=float)).all()
+        or (df[cols] < 0).any().any()
+        or (df["mean"] < df["min"]).any()
+    ):
+        raise ValueError("Invalid experiment statistics")
+    return df
+
+
+def route_pages(path, instance, group, panel):
+    if not instance.startswith("TSP_") or path.suffix != ".csv":
+        return
+    local = path.with_name(path.stem + "_best.csv")
+    saved = path.parent.parent / "best_permutations" / f"{instance.lower()}_best.csv"
+    file = local if local.exists() else saved
+    if not file.exists():
+        return
+    n = int(instance.split("_")[1])
+    matrix_file = next((ROOT / "data/tsp").glob(f"*_{n}.xlsx"), None)
+    if not matrix_file:
+        return
+    problem = TSPProblem(matrix_file)
+    routes = pd.read_csv(file, encoding="utf-8-sig", sep=None, engine="python")
+    if routes["position"].tolist() != list(range(1, n + 1)):
+        raise ValueError(f"Incorrect route positions: {file}")
+    records = {}
+    for _, row in charts.ranking(group).iterrows():
+        name = row.method
+        if name not in routes:
+            continue
+        tour = (routes[name] - 1).tolist()
+        if not is_valid_permutation(tour, n):
+            raise ValueError(f"Invalid permutation: {file} / {name}")
+        tour = list(map(int, tour))
+        cost = problem.evaluate(tour)
+        if not math.isclose(cost, row["min"], rel_tol=0, abs_tol=0.000051):
+            warnings.warn(f"Skipping {name}: {file} does not match {path}")
+            continue
+        records[name] = (name, cost, tour)
+    if len(records) < 2:
+        return
+    points = project_cities(problem.distance_matrix)[:, ::-1]
+    # The sign of an eigenvector can vary between LAPACK implementations.
+    for axis in points.T:
+        if axis[np.argmax(abs(axis))] < 0:
+            axis *= -1
+    panel["xy"] = points.tolist()
+    for name, cost, tour in records.values():
+        panel["routes"][name] = dict(
+            tour=[i + 1 for i in tour],
+            cost=cost,
+            back=float(problem.distance_matrix[tour[-1], tour[0]]),
         )
-        deviation.text(0.5, 0.5, note, ha="center", transform=deviation.transAxes)
-    time.bar(x, data["mean_time_s"], color="#006C67", width=0.55)
-    time.set_title("Średni czas obliczeń [s]")
-
-    if solver is not None:
-        cost.axhline(solver, color="#A45211", linestyle=":", label="Solver")
-        values = 100 * (data["min"] - solver) / solver
-        gap.bar(
-            x,
-            values,
-            color=["#006C67" if v <= 0 else "#BA5A24" for v in values],
-            width=0.55,
+    pairs = []
+    if "nn" in records:
+        pairs.append(("nn", next(m for m in records if m != "nn")))
+        if "geometric_nn" in records and ("nn", "geometric_nn") not in pairs:
+            pairs.append(("nn", "geometric_nn"))
+    if {"ihc_baseline", "partial_ihc"} <= records.keys():
+        pairs.append(("ihc_baseline", "partial_ihc"))
+    if not pairs:
+        a, b = list(records)[:2]
+        pairs.append((b, a))
+    for a, b in pairs:
+        yield f"{instance}_{a}_{b}", charts.routes(
+            instance, points, [records[a], records[b]], problem.distance_matrix
         )
-        gap.axhline(0, color="#424C58", linewidth=0.8)
-        gap.set_title(f"Odchylenie minimum od Solvera [%]  (Solver = {solver})")
-    else:
-        gap.set_axis_off()
-        gap.text(0.5, 0.5, "Brak wyniku Solvera", ha="center", transform=gap.transAxes)
 
-    cost.legend(fontsize=8, loc="best")
-    rotation = 30 if labels.str.len().max() > 7 and key != "param_selection" else 0
-    for ax in axes.flat:
-        if ax.axison:
-            ax.set_xlim(-0.5, len(x) - 0.5)
-            ax.set_xticks(x, labels, rotation=rotation, fontsize=9)
-            ax.yaxis.set_major_formatter(ScalarFormatter(useOffset=False))
-            ax.grid(axis="y", alpha=0.2)
-            ax.set_axisbelow(True)
-            ax.spines[["top", "right"]].set_visible(False)
 
-    fig.tight_layout(rect=(0, 0, 1, 0.91), h_pad=2)
-    fig.savefig(output, dpi=160, bbox_inches="tight")
-    plt.close(fig)
+def parameter_pages(df, parameter, solvers):
+    for instance, name, param, key, fixed, subset in parameter_groups(df, parameter):
+        numbers = pd.to_numeric(subset[key], errors="coerce")
+        if numbers.notna().all():
+            subset = subset.loc[numbers.sort_values().index]
+        for offset in range(0, len(subset), 9):
+            part = subset.iloc[offset : offset + 9]
+            yield f"{instance}_{name}_{param}", charts.comparison(
+                instance, part, solvers.get(instance), key, fixed, scale=subset
+            )
+
+
+def interactive_panel(g, solver):
+    rows = g.rename(columns={"mean_time_s": "time", "base_seed": "seed"}).copy()
+    if solver:
+        rows["gap"] = 100 * (rows["min"] - solver) / solver
+    if "runs" in rows:
+        rows.loc[rows.runs == 1, "std"] = np.nan
+    keys = [
+        "method",
+        "parameters",
+        "min",
+        "mean",
+        "max",
+        "std",
+        "time",
+        "gap",
+        "runs",
+        "seed",
+    ]
+    values = rows[[k for k in keys if k in rows]].to_json(orient="records")
+    return dict(rows=json.loads(values), solver=solver, routes={})
+
+
+def write_html(path, source, panels, methods):
+    template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    colors = [
+        "#ffbf7e",
+        "#69c3ff",
+        "#55eed0",
+        "#c1a8ff",
+        "#ff8baf",
+        "#f3ea80",
+        "#a1db85",
+        "#f4a8f4",
+    ]
+    # Only numbers and palette constants enter SVG markup. Text labels use textContent.
+    legend = {
+        m: [charts.method(m)[0], colors[i % len(colors)]] for i, m in enumerate(methods)
+    }
+    data = json.dumps(
+        dict(source=source, instances=panels, methods=legend), allow_nan=False
+    ).replace("<", r"\u003c")
+    path.write_text(template.replace("REPORT_DATA_PLACEHOLDER", data), encoding="utf-8")
+
+
+def report_pages(path, df, solvers, output_dir):
+    df = df.copy()
+    df["method"] = [
+        best_permutation_column(a, {"keep_ratio": r}) if a == "partial_ihc" else a
+        for a, r in zip(df.algorithm, df.get("param_keep_ratio", [None] * len(df)))
+    ]
+    panels = {}
+    groups = sorted(df.groupby("instance"), key=lambda p: int(p[0].split("_")[-1]))
+    if len(groups) > 1 and len(groups) <= 4 and df.method.nunique() <= 9:
+        yield "porownanie", charts.overview(groups, solvers)
+    for instance, g in groups:
+        solver = solvers.get(instance)
+        panels[instance] = interactive_panel(g, solver)
+        yield from route_pages(path, instance, g, panels[instance])
+        rows = charts.ranking(g)
+        if len(rows) > 1 or len(g) == 1:
+            for offset in range(0, len(rows), 9):
+                yield f"{instance}_ranking", charts.comparison(
+                    instance, rows.iloc[offset : offset + 9], solver, scale=rows
+                )
+        if len(g) > 1 and len(rows) <= 9:
+            yield f"{instance}_czas", charts.tradeoff(instance, g, solver)
+        if "param_keep_ratio" in g and g.algorithm.nunique() > 1:
+            yield from parameter_pages(g, "keep_ratio", solvers)
+        if "param_start" in g:
+            yield from parameter_pages(g, "algorithm", solvers)
+        if g.algorithm.nunique() == 1 and len(g) > 1:
+            yield from parameter_pages(g, None, solvers)
+
+    if panels:
+        write_html(output_dir / "raport.html", path.name, panels, df.method.unique())
+
+
+def start_pages(path):
+    with pd.ExcelFile(path) as book:
+        for sheet in book.sheet_names:
+            if re.fullmatch(r"NN_\d+", sheet):
+                values = pd.read_excel(book, sheet_name=sheet, index_col="Start")[
+                    "Długość trasy NN"
+                ]
+                instance = sheet.replace("NN_", "TSP_")
+                yield instance + "_start", charts.starts(instance, values)
 
 
 def generate_plots(
@@ -233,23 +377,34 @@ def generate_plots(
     algorithm: str | None = None,
     parameter: str | None = None,
     solver_path: Path = SOLVER_FILE,
+    report: bool = False,
 ) -> int:
-    df = load_results(input_path)
-    if algorithm:
-        df = df[df["algorithm"] == algorithm]
-
-    solvers = load_solver_results(solver_path) if solver_path.is_file() else {}
+    if input_path.suffix == ".xlsx":
+        if parameter or algorithm:
+            raise ValueError("Lab 1 expects no filters")
+        pages = start_pages(input_path)
+    else:
+        df = load_results(input_path)
+        if algorithm:
+            df = df[df.algorithm == algorithm]
+        solvers = load_solver_results(solver_path) if solver_path.is_file() else {}
+        if report and not parameter:
+            pages = report_pages(input_path, df, solvers, output_dir)
+        else:
+            pages = parameter_pages(df, parameter, solvers)
     output_dir.mkdir(parents=True, exist_ok=True)
     count = 0
-    for instance, name, param, key, fixed, subset in parameter_groups(df, parameter):
-        count += 1
-        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", f"{instance}_{name}_{param}")
-        path = output_dir / f"{stem}_{count:03d}.png"
-        title = f"{instance.replace('_', ' ')}   |   {name.upper()}   |   {param}"
-        if key == "algorithm":
-            title = f"{instance.replace('_', ' ')}   |   NN przed usunięciem przecięć i po korekcie"
-        plot_results(subset, key, title, fixed, solvers.get(instance), path)
-
+    pdf = PdfPages(output_dir / "raport.pdf") if report else nullcontext()
+    with (
+        mpl.rc_context({"pdf.fonttype": 42, "font.family": "DejaVu Sans"}),
+        pdf as document,
+    ):
+        for count, (stem, fig) in enumerate(pages, 1):
+            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem)
+            fig.savefig(output_dir / f"{stem}_{count:03d}.png", dpi=150)
+            if document:
+                document.savefig(fig)
+            fig.clear()
     return count
 
 
@@ -260,15 +415,28 @@ if __name__ == "__main__":
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--algorithm")
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Podsumowanie w PDF i PNG oraz interaktywny HTML dla CSV i TXT bez --parameter",
+    )
     parser.add_argument("--parameter")
     parser.add_argument("--solver-file", type=Path, default=SOLVER_FILE)
     args = parser.parse_args()
     folder = args.output or RESULTS / "plots" / args.input.stem
+    if args.report and not args.output:
+        suffix = "_".join(v for v in ("raport", args.algorithm, args.parameter) if v)
+        folder /= re.sub(r"[^a-zA-Z0-9_-]", "_", suffix)
     count = generate_plots(
-        args.input, folder, args.algorithm, args.parameter, args.solver_file
+        args.input,
+        folder,
+        args.algorithm,
+        args.parameter,
+        args.solver_file,
+        args.report,
     )
     if count == 0:
         parser.error(
             "Brak porównywalnych konfiguracji dla wybranych danych i parametrów"
         )
-    print(f"Zapisano {count} wykresów w {folder}")
+    print(f"Liczba wykresów: {count}  |  {folder}")
