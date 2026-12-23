@@ -6,7 +6,7 @@
 
 ### Szymon
 - [x] Opis i implementacja [NN z usuwaniem przecięć](src/algorithms/improvements/improvement_1.py)
-- [ ] implementacja usprawnienia Sylwka
+- [x] Implementacja [IHC z częściowym restartem według pomysłu Sylwka](src/algorithms/improvements/improvement_2.py)
 
 ### Sylwek — konfiguracja eksperymentów i własne usprawnienie (`configs/`)
 - [ ] Aktualizacja `configs/tsp_experiments.yaml` - wymagane jest zbadanie co najmniej 5 parametrów (każdy $\ge 4$ wartości, zmiana po jednym parametrze naraz względem tabeli bazowej):
@@ -47,6 +47,32 @@ rozdzielić takim ruchem, program zgłasza błąd.
 NN i `geometric_nn` porównujemy dla tego samego miasta startowego. Długość obu zamkniętych tras
 liczymy z oryginalnej macierzy. Odwzorowanie 2D może zniekształcać odległości, dlatego brak
 przecięć na mapie nie gwarantuje lepszego wyniku. Porównujemy również czas wykonania.
+
+### Usprawnienie 2 — IHC z częściowym restartem (pomysł Sylwka)
+
+Wariant `partial_ihc` po każdej zakończonej wspinaczce losuje połączenia do usunięcia
+z ostatniego minimum lokalnego. Na cyklu z n miastami chroni `floor(n × keep_ratio)`
+krawędzi, uwzględniając także powrót do startu. Losuje kolejność i kierunek fragmentów,
+po czym uruchamia wspinaczkę bez ograniczeń na zmiany połączeń. Niektóre usunięte
+krawędzie mogą powstać ponownie. Wynikiem jest najlepsza trasa z całego przebiegu.
+
+Porównanie dla 29 miast można uruchomić z katalogu głównego projektu.
+
+```powershell
+python -m uv run python -m Lab3.lab3 b5 --size 29 --move-budget 30000
+python -m uv run python -m src.visualization.plot_generator --input results/lab3/b5_tsp_29.csv --algorithm partial_ihc --parameter keep_ratio
+```
+
+Opcja `--move-budget` w B5 uruchamia porównanie dla `keep_ratio` równego 0 (pełny losowy restart),
+0,25, 0,5, 0,75 i 0,9. Wszystkie warianty używają `invert2`, strategii `first` oraz tych samych
+ziaren i liczby powtórzeń z YAML. Limit obejmuje oceny sąsiadów ze wszystkich wspinaczek
+w jednym przebiegu. Ocena trasy startowej każdej wspinaczki nie zużywa tego limitu.
+Jeżeli nie doszło do restartu, trzeba zwiększyć limit dla **wszystkich** wariantów danej instancji.
+Dotychczasowe `ihc` z parametrem `k` działa jak wcześniej.
+
+Bez tej opcji B5 i główny runner czytają warianty `algorithm: partial_ihc` z YAML
+z parametrami `move_budget`, `mode`, `strategy` i `keep_ratio`. W CSV z trasami kolumna
+`ihc_baseline` zawiera najlepszą trasę dla zera, a `partial_ihc` dla dodatnich wartości.
 
 ### Konfiguracja i wykresy
 
